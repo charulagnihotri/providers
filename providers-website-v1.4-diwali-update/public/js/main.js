@@ -13,6 +13,10 @@ const SITE_FACTS = {
   // Format: "YYYY-MM-DD"  ·  next Diwali just change the year here.
   festive: { start: "2026-11-01", end: "2026-11-15" },
 
+  // New Year theme (gold + silver crackers, countdown card) shows between
+  // these dates — same idea as the Diwali window above.
+  newyear: { start: "2026-12-24", end: "2027-01-18" },
+
   // PARKED — Recently Closed wall is off the homepage for now (confirm
   // the real deals with Dad first). Paste the section's HTML back from
   // README-DIWALI-UPDATE.md and this data renders again automatically.
@@ -60,18 +64,36 @@ function esc(v) {
     .replace(/'/g, "&#39;");
 }
 
-/* ---------- Festive (Diwali) window — auto-on, auto-off ---------- */
+/* ---------- Festive windows — auto-on, auto-off ----------
+   Two seasons share the same festive layer (gold styling, crackers on
+   screen, a wish card): Diwali (SITE_FACTS.festive) and New Year
+   (SITE_FACTS.newyear). Preview any season on demand by adding
+   ?theme=newyear, ?theme=diwali or ?theme=off to the site address. */
+let FESTIVE_PALETTE = null; // fairy-light colours for the current season
+function istToday() {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
+}
 (function applyFestiveWindow() {
   try {
-    // Today's date in IST, "YYYY-MM-DD"
-    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
-    const { start, end } = SITE_FACTS.festive || {};
-    if (start && end && today >= start && today <= end) {
-      document.body.classList.add("festive");
-      setupDiwaliPopup();
-      buildFairyLights();
-      startFireworks();
-    }
+    const today = istToday();
+    const inWin = (w) =>
+      Boolean(w && w.start && w.end && today >= w.start && today <= w.end);
+    const preview = new URLSearchParams(location.search).get("theme");
+    let season = null;
+    if (preview === "diwali" || preview === "newyear") season = preview;
+    else if (preview !== "off" && inWin(SITE_FACTS.festive)) season = "diwali";
+    else if (preview !== "off" && inWin(SITE_FACTS.newyear)) season = "newyear";
+    if (!season) return;
+    document.body.classList.add("festive");
+    if (season === "newyear") document.body.classList.add("newyear");
+    buildFairyLights(
+      season === "newyear"
+        ? ["#f4e7c3", "#dfe8fb", "#ffffff", "#ffd88a", "#c9d6f2", "#fff3d6"] // cool gold + silver
+        : undefined
+    );
+    startFireworks(season);
+    if (season === "diwali") setupDiwaliPopup();
+    else setupNewYearPopup();
   } catch {
     /* never break the page over a date */
   }
@@ -105,14 +127,83 @@ function setupDiwaliPopup() {
   document.getElementById("diwaliCta")?.addEventListener("click", close);
 }
 
+/* ---------- New Year wish card — countdown to midnight, then a toast ----------
+   The NY-season twin of the Diwali popup: same mechanics (opens shortly
+   after load, closes on X / outside click / Esc), but the card carries a
+   live countdown to midnight IST. At 00:00 it flips to a welcome toast
+   and fires a cracker finale. The year is computed from the date, so the
+   same code works every year. */
+function setupNewYearPopup() {
+  const pop = document.getElementById("nyPop");
+  if (!pop) return;
+
+  // Which year are we welcoming? In December → next year; in January → this one.
+  const parts = istToday().split("-").map(Number);
+  const targetYear = parts[1] === 12 ? parts[0] + 1 : parts[0];
+  pop.querySelectorAll(".ny-year").forEach((el) => (el.textContent = targetYear));
+  const targetMs = Date.parse(`${targetYear}-01-01T00:00:00+05:30`); // midnight IST
+
+  const cd = document.getElementById("nyCountdown");
+  const eyebrow = document.getElementById("nyEyebrow");
+  const pad = (n) => String(n).padStart(2, "0");
+  let timer = null;
+
+  function renderCountdown() {
+    const diff = targetMs - Date.now();
+    if (diff <= 0) {
+      if (cd)
+        cd.innerHTML = `<p class="ny-toast serif">Welcome, ${targetYear}! 🎆</p>`;
+      if (eyebrow) eyebrow.textContent = "A very happy new year";
+      if (typeof window.__nyFinale === "function") window.__nyFinale();
+      clearInterval(timer);
+      return;
+    }
+    if (!cd) return;
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor(diff / 3600000) % 24;
+    const m = Math.floor(diff / 60000) % 60;
+    const s = Math.floor(diff / 1000) % 60;
+    cd.innerHTML = `
+      <span class="cd-box"><b class="serif">${pad(d)}</b><i>days</i></span><span class="cd-sep">:</span>
+      <span class="cd-box"><b class="serif">${pad(h)}</b><i>hrs</i></span><span class="cd-sep">:</span>
+      <span class="cd-box"><b class="serif">${pad(m)}</b><i>min</i></span><span class="cd-sep">:</span>
+      <span class="cd-box"><b class="serif">${pad(s)}</b><i>sec</i></span>`;
+  }
+  timer = setInterval(renderCountdown, 1000);
+  renderCountdown();
+
+  const close = () => {
+    pop.classList.remove("show");
+    pop.setAttribute("aria-hidden", "true");
+    setTimeout(() => (pop.style.display = "none"), 350);
+    document.removeEventListener("keydown", onKey);
+  };
+  function onKey(e) {
+    if (e.key === "Escape") close();
+  }
+  setTimeout(() => {
+    pop.style.display = "flex";
+    requestAnimationFrame(() => {
+      pop.classList.add("show");
+      pop.setAttribute("aria-hidden", "false");
+    });
+  }, 700);
+  document.getElementById("nyPopClose")?.addEventListener("click", close);
+  document.getElementById("nyPopBackdrop")?.addEventListener("click", close);
+  document.addEventListener("keydown", onKey);
+  document.getElementById("nyCta")?.addEventListener("click", close);
+}
+
 /* ---------- Fairy lights strung along the header's bottom edge ----------
    A real garland: one sagging wire (SVG) with glowing bulbs hanging from
    little caps along it. Lives INSIDE the sticky header, so it follows the
-   header and never covers the phone number / email / menu. */
-function buildFairyLights() {
+   header and never covers the phone number / email / menu. The colour
+   set can be overridden per season (New Year = cool gold + silver). */
+function buildFairyLights(palette) {
+  if (palette && palette.length) FESTIVE_PALETTE = palette;
   const holder = document.getElementById("fairyLights");
   if (!holder) return;
-  const colors = ["#ffd88a", "#ffe9b8", "#ffb35c", "#ff9d9d", "#a8d8b9", "#fff3d6"];
+  const colors = FESTIVE_PALETTE || ["#ffd88a", "#ffe9b8", "#ffb35c", "#ff9d9d", "#a8d8b9", "#fff3d6"];
   const H = 38; // container height (px)
   const w = holder.clientWidth || window.innerWidth || 1200;
   const count = Math.max(9, Math.round(w / 78)); // one bulb every ~78px
@@ -174,8 +265,12 @@ window.addEventListener("resize", () => {
   fairyResizeTimer = setTimeout(buildFairyLights, 200);
 });
 
-/* ---------- Crackers bursting on screen (first ~14 seconds only) ---------- */
-function startFireworks() {
+/* ---------- Crackers bursting on screen ----------
+   Diwali: the warm opening salute (first ~14 seconds).
+   New Year: a longer, colder show — gold + silver + ice-blue rockets,
+   mini-finales while it runs, and a grand midnight finale that the
+   countdown card triggers the moment the year turns. */
+function startFireworks(theme) {
   const canvas = document.getElementById("fireworksCanvas");
   if (!canvas) return;
   // Respect visitors who prefer less motion
@@ -190,20 +285,22 @@ function startFireworks() {
   resize();
   window.addEventListener("resize", resize);
 
-  const PALETTE = ["#ffd88a", "#c5a059", "#fff3d6", "#ffb35c", "#e86a5c", "#ffe9a8"];
+  const NY = theme === "newyear";
+  const PALETTE = NY
+    ? ["#ffd88a", "#ffffff", "#c5a059", "#dfe8fb", "#f3c9c4", "#a8c0ea"] // gold · silver · rose · ice
+    : ["#ffd88a", "#c5a059", "#fff3d6", "#ffb35c", "#e86a5c", "#ffe9a8"];
   let sparks = [];
   let raf = null;
-  const DURATION = 14000; // crackers stop on their own after this
-  const endAt = Date.now() + DURATION;
+  let endAt = Date.now() + (NY ? 26000 : 14000);
 
-  function burst() {
-    const x = (0.15 + Math.random() * 0.7) * canvas.width;
-    const y = (0.08 + Math.random() * 0.38) * canvas.height;
+  function burst(big) {
+    const x = (0.12 + Math.random() * 0.76) * canvas.width;
+    const y = (0.06 + Math.random() * 0.4) * canvas.height;
     const color = PALETTE[(Math.random() * PALETTE.length) | 0];
-    const n = 46 + ((Math.random() * 26) | 0);
+    const n = NY ? 58 + ((Math.random() * 38) | 0) : 46 + ((Math.random() * 26) | 0);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = (1.2 + Math.random() * 3.4) * dpr;
+      const sp = ((big ? 1.5 : 1.2) + Math.random() * 3.5) * dpr;
       sparks.push({
         x, y,
         vx: Math.cos(a) * sp,
@@ -240,28 +337,37 @@ function startFireworks() {
     if (Date.now() < endAt || sparks.length) {
       raf = requestAnimationFrame(frame);
     } else {
-      stop();
+      raf = null;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
   }
 
-  function stop() {
-    if (raf) cancelAnimationFrame(raf);
-    raf = null;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    window.removeEventListener("resize", resize);
-  }
-
-  // Opening salute: three quick bursts, then one every ~1.2s until the window ends
+  // Opening salute: three quick bursts, then one on a slow rhythm until the window ends
   burst();
-  setTimeout(burst, 420);
-  setTimeout(burst, 900);
+  setTimeout(() => burst(), 420);
+  setTimeout(() => burst(true), 900);
   const iv = setInterval(() => {
-    if (Date.now() >= endAt || document.hidden) {
+    if (Date.now() >= endAt) {
       clearInterval(iv);
       return;
     }
+    if (document.hidden) return; // pause quietly in background tabs
     burst();
-  }, 1250);
+    if (NY && Math.random() < 0.3) {
+      // New Year mini-finale: a triple ripple of crackers
+      setTimeout(() => burst(true), 260);
+      setTimeout(() => burst(), 560);
+    }
+  }, NY ? 1100 : 1250);
+
+  // The midnight moment: the countdown card calls this at 00:00 IST
+  if (NY) {
+    window.__nyFinale = () => {
+      endAt = Math.max(endAt, Date.now() + 10000);
+      for (let i = 0; i < 9; i++) setTimeout(() => burst(i % 3 === 0), i * 330);
+      if (!raf) frame();
+    };
+  }
   frame();
 }
 

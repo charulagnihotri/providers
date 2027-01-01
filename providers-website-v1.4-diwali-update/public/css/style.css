@@ -3145,3 +3145,193 @@ body.festive #fireworksCanvas {
     transition: none !important;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   NEW YEAR UPDATE — New Year theme (body.festive.newyear).
+   Everything seasonal here is gated behind body.newyear, so the
+   site quietly returns to its classic look after 18 January.
+   ═══════════════════════════════════════════════════════════════ */
+
+
+/* ---------- New Year theme — cool gold + silver, stars instead of diyas ---------- */
+body.newyear .utility {
+  background: linear-gradient(90deg, var(--navy-950), #1a2749 55%, var(--navy-950));
+}
+body.newyear .motto::before {
+  content: "✦ ";
+}
+body.newyear .site-foot {
+  background: linear-gradient(180deg, var(--navy-950), #0a1430 55%, #101c3a);
+}
+/* the Diwali diya lane steps aside for the star lane */
+body.newyear .diya-strip {
+  display: none;
+}
+.ny-strip {
+  display: none;
+}
+body.newyear .ny-strip {
+  display: flex;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  justify-content: space-evenly;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 70;
+  padding: 0 26px 12px;
+}
+/* thin gold-silver string along the lane, like the diya strip's */
+body.newyear .ny-strip::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(197, 160, 89, 0.55) 18%,
+    rgba(223, 232, 251, 0.8) 50%,
+    rgba(197, 160, 89, 0.55) 82%,
+    transparent
+  );
+}
+.ny-star {
+  color: var(--gold);
+  font-size: 15px;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(232, 207, 154, 0.75);
+  animation: nyTwinkle 2.6s ease-in-out infinite;
+}
+.ny-star:nth-child(2n) {
+  color: #dfe8fb;
+  text-shadow: 0 0 10px rgba(223, 232, 251, 0.75);
+}
+.ny-star:nth-child(3n) {
+  animation-delay: 0.9s;
+}
+.ny-star:nth-child(5n) {
+  animation-delay: 1.6s;
+  font-size: 11px;
+}
+@keyframes nyTwinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+
+/* ---------- New Year wish card (shares .diwali-card mechanics) ---------- */
+.ny-sparkle-row {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 14px;
+  color: var(--gold);
+  font-size: 22px;
+}
+.ny-sparkle-row span {
+  animation: nyTwinkle 2.2s ease-in-out infinite;
+  text-shadow: 0 0 12px rgba(232, 207, 154, 0.8);
+}
+.ny-sparkle-row span:nth-child(2) {
+  animation-delay: 0.7s;
+  font-size: 15px;
+  color: #dfe8fb;
+  text-shadow: 0 0 12px rgba(223, 232, 251, 0.8);
+}
+.ny-h2 {
+  margin-bottom: 4px;
+}
+.ny-year-big {
+  display: block;
+  font-size: 58px;
+  line-height: 1.1;
+  letter-spacing: 0.05em;
+  margin-top: 4px;
+  background: linear-gradient(100deg, #e8cf9a 0%, #ffffff 45%, #c5a059 85%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: nyShimmer 5.5s linear infinite;
+}
+@keyframes nyShimmer {
+  from { background-position: 0% 0; }
+  to { background-position: 200% 0; }
+}
+/* live countdown → midnight */
+.cd-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.cd-box {
+  background: rgba(15, 33, 64, 0.78);
+  border: 1px solid rgba(197, 160, 89, 0.5);
+  border-radius: 12px;
+  padding: 12px 16px 9px;
+  min-width: 76px;
+  text-align: center;
+}
+.cd-box b {
+  display: block;
+  font-size: 34px;
+  font-weight: 600;
+  color: #fff;
+  line-height: 1;
+}
+.cd-box i {
+  display: block;
+  font: 500 9.5px "Jost", sans-serif;
+  font-style: normal;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-top: 6px;
+}
+.cd-sep {
+  color: var(--gold);
+  font-size: 22px;
+  opacity: 0.6;
+}
+.ny-toast {
+  font-size: 30px;
+  color: #fff;
+  margin: 10px 0 2px;
+}
+@media (max-width: 760px) {
+  .ny-year-big {
+    font-size: 40px;
+  }
+  .cd-box {
+    min-width: 62px;
+    padding: 9px 11px 7px;
+  }
+  .cd-box b {
+    font-size: 26px;
+  }
+  .cd-box i {
+    font-size: 8.5px;
+  }
+  .cd-sep {
+    font-size: 16px;
+  }
+  .ny-toast {
+    font-size: 24px;
+  }
+}
+
+/* ---------- Reduced motion: stars and shimmer also stand still ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ny-star,
+  .ny-sparkle-row span,
+  .ny-year-big {
+    animation: none !important;
+  }
+}

@@ -26,6 +26,24 @@ let visits = [];
 let campaigns = [];
 let activity = [];
 
+/* iPhone photos often arrive as HEIC (.heic/.heif). They upload fine, but
+   Chrome/Edge/Firefox cannot display them — buyers would see broken images.
+   Warn early and skip them, with a one-line how-to-fix. */
+function splitHeic(files) {
+  const ok = [];
+  let heic = 0;
+  for (const f of files) {
+    if (/\.hei[cf]$/i.test(f.name || "") || /image\/hei[cf]/i.test(f.type || "")) {
+      heic++;
+    } else ok.push(f);
+  }
+  if (heic)
+    toast(
+      `${heic} photo${heic > 1 ? "s" : ""} skipped: iPhone HEIC files don't display in browsers. Fix once on the iPhone: Settings → Camera → Formats → Most Compatible (or export as JPEG from Photos), then re-upload.`
+    );
+  return ok;
+}
+
 let leadFilter = "all";
 let leadSearchQuery = "";
 let activeKanbanMode = "leads"; // "leads" | "listings"
@@ -130,7 +148,6 @@ async function refreshAllData() {
 
     renderOverview();
     renderLeads();
-    updateCrmLeadsEmailCount();
     renderKanban();
     renderListings();
     renderVisits();
@@ -899,9 +916,14 @@ function setupListingManagement() {
   flyerInput?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const [ok] = splitHeic([file]);
+    if (!ok) {
+      flyerInput.value = "";
+      return;
+    }
 
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", ok);
 
     const btn = $("#btnPickAdFlyer");
     const origText = btn ? btn.textContent : "";
@@ -939,8 +961,13 @@ function setupListingManagement() {
   $("#btnPickGallery")?.addEventListener("click", () => galleryInput?.click());
 
   galleryInput?.addEventListener("change", async (e) => {
-    const files = Array.from(e.target.files || []);
+    let files = Array.from(e.target.files || []);
     if (!files.length) return;
+    files = splitHeic(files);
+    if (!files.length) {
+      galleryInput.value = "";
+      return;
+    }
 
     if (galleryStatus) {
       galleryStatus.textContent = `Uploading ${files.length} photo(s)…`;
@@ -1386,177 +1413,20 @@ function setupEmailMarketing() {
     btn.textContent = orig;
   });
 
-  // Recipient list management
-  const recipientsInput = $("#emRecipients");
-  const recipientsCountPill = $("#recipientsCountPill");
-
-  function getCleanRecipients() {
-    const raw = recipientsInput ? recipientsInput.value : "";
-    const list = raw
-      .split(/[\r\n,;]+/)
-      .map((s) => s.trim().toLowerCase())
-      .filter((s) => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s));
-    return [...new Set(list)];
-  }
-
-  function updateRecipientsCount() {
-    if (!recipientsCountPill) return;
-    const count = getCleanRecipients().length;
-    recipientsCountPill.textContent = `${count} recipient${count === 1 ? "" : "s"}`;
-    recipientsCountPill.classList.toggle("has-recipients", count > 0);
-  }
-
-  recipientsInput?.addEventListener("input", updateRecipientsCount);
-
-  // Quick populate: All CRM Leads with Email
-  $("#btnRecipientsAddLeads")?.addEventListener("click", () => {
-    const validEmails = leads
-      .map((l) => (l.email || "").trim())
-      .filter((e) => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(e));
-    if (!validEmails.length) {
-      toast("No client emails found in CRM leads yet.");
-      return;
-    }
-    const current = getCleanRecipients();
-    let added = 0;
-    validEmails.forEach((e) => {
-      const lower = e.toLowerCase();
-      if (!current.includes(lower)) {
-        current.push(lower);
-        added++;
-      }
-    });
-    recipientsInput.value = current.join(",\n");
-    updateRecipientsCount();
-    toast(`Added ${added} client email${added === 1 ? "" : "s"} from CRM leads.`);
-  });
-
-  // Quick populate: Active Inquiries
-  $("#btnRecipientsAddActive")?.addEventListener("click", () => {
-    const activeEmails = leads
-      .filter((l) => l.status !== "closed" && l.status !== "lost")
-      .map((l) => (l.email || "").trim())
-      .filter((e) => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(e));
-    if (!activeEmails.length) {
-      toast("No active inquiries with email found.");
-      return;
-    }
-    const current = getCleanRecipients();
-    let added = 0;
-    activeEmails.forEach((e) => {
-      const lower = e.toLowerCase();
-      if (!current.includes(lower)) {
-        current.push(lower);
-        added++;
-      }
-    });
-    recipientsInput.value = current.join(",\n");
-    updateRecipientsCount();
-    toast(`Added ${added} active inquiry email${added === 1 ? "" : "s"}.`);
-  });
-
-  // Clear recipients list
-  $("#btnClearRecipients")?.addEventListener("click", () => {
-    if (!recipientsInput.value.trim()) return;
-    recipientsInput.value = "";
-    updateRecipientsCount();
-    toast("Recipient list cleared.");
-  });
-
-  // Brevo account integration status & drawer
-  let brevoConfigured = false;
-  let brevoSenderEmail = "vipulproviders@gmail.com";
-
-  async function checkBrevoStatus() {
-    try {
-      const d = await api("/api/admin/brevo-status");
-      brevoConfigured = Boolean(d.ok && d.configured);
-      if (d.senderEmail) brevoSenderEmail = d.senderEmail;
-
+  // Brevo integration status chip
+  api("/api/admin/brevo-status")
+    .then((d) => {
       const chip = $("#brevoStatusChip");
-      const dot = $("#bcfgDot");
-      const statusText = $("#bcfgStatusText");
-
-      if (brevoConfigured) {
-        if (chip) {
-          chip.textContent = "🔑 Brevo: connected";
-          chip.className = "brevo-chip ok";
-        }
-        if (dot) dot.className = "status-indicator-dot connected";
-        if (statusText) statusText.textContent = `Connected (${d.senderEmail || "verified"})`;
-        if ($("#cfgBrevoSender")) $("#cfgBrevoSender").value = d.senderEmail || "";
-        if ($("#cfgBrevoSenderName")) $("#cfgBrevoSenderName").value = d.senderName || "";
-        if ($("#cfgBrevoKey") && d.maskedKey) $("#cfgBrevoKey").placeholder = d.maskedKey;
+      if (!chip) return;
+      if (d.ok && d.configured) {
+        chip.textContent = "🔑 Brevo: connected";
+        chip.classList.add("ok");
       } else {
-        if (chip) {
-          chip.textContent = "🔑 Brevo: not configured";
-          chip.className = "brevo-chip warn";
-        }
-        if (dot) dot.className = "status-indicator-dot unconfigured";
-        if (statusText) statusText.textContent = "Not linked — enter API key to connect";
+        chip.textContent = "🔑 Brevo: add API key at test";
+        chip.classList.add("warn");
       }
-    } catch {
-      /* ignore */
-    }
-  }
-  checkBrevoStatus();
-
-  $("#btnToggleBrevoConfig")?.addEventListener("click", () => {
-    $("#brevoConfigDrawer")?.classList.toggle("hidden");
-  });
-
-  $("#btnSaveBrevoConfig")?.addEventListener("click", async () => {
-    const btn = $("#btnSaveBrevoConfig");
-    const msg = $("#bcfgMsg");
-    const apiKey = $("#cfgBrevoKey")?.value.trim();
-    const senderEmail = $("#cfgBrevoSender")?.value.trim();
-    const senderName = $("#cfgBrevoSenderName")?.value.trim();
-
-    if (!apiKey && !brevoConfigured) {
-      if (msg) {
-        msg.textContent = "Please enter your Brevo API key.";
-        msg.style.color = "#b4232a";
-      }
-      return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = "Connecting…";
-    if (msg) msg.textContent = "";
-
-    try {
-      const res = await api("/api/admin/brevo-config", {
-        method: "POST",
-        body: JSON.stringify({ apiKey, senderEmail, senderName }),
-      });
-
-      if (res.ok) {
-        if (msg) {
-          msg.textContent = "✅ " + (res.message || "Connected to Brevo successfully!");
-          msg.style.color = "#1f7a45";
-        }
-        toast("Brevo account linked successfully!");
-        if (apiKey) sessionStorage.setItem(BREVO_KEY_SESSION, apiKey);
-        await checkBrevoStatus();
-        setTimeout(() => {
-          $("#brevoConfigDrawer")?.classList.add("hidden");
-        }, 2200);
-      } else {
-        if (msg) {
-          msg.textContent = "Error: " + (res.error || "Failed to link Brevo.");
-          msg.style.color = "#b4232a";
-        }
-      }
-    } catch {
-      if (msg) {
-        msg.textContent = "Network error connecting to Brevo.";
-        msg.style.color = "#b4232a";
-      }
-    }
-
-    btn.disabled = false;
-    btn.textContent = "💾 Save & Test Connection";
-  });
+    })
+    .catch(() => {});
 
   // Desktop vs Mobile preview
   $("#btnPreviewDesktop")?.addEventListener("click", () => {
@@ -1615,8 +1485,6 @@ function setupEmailMarketing() {
     $("#emSubject").value = "";
     $("#emPreheader").value = "";
     $("#emBody").value = "";
-    if (recipientsInput) recipientsInput.value = "";
-    updateRecipientsCount();
     $("#campaignTemplateSelect").value = "";
     updateEmailLivePreview();
   });
@@ -1661,108 +1529,6 @@ function setupEmailMarketing() {
     navigator.clipboard.writeText(subject).then(() => {
       showCopyToast("✅ Copied subject line to clipboard!");
     });
-  });
-
-  // DIRECT CAMPAIGN DISPATCH VIA BREVO MODAL & HANDLERS
-  const confirmModal = $("#sendConfirmModal");
-  function closeConfirmModal() {
-    confirmModal?.classList.remove("open");
-    confirmModal?.setAttribute("aria-hidden", "true");
-  }
-  $("#closeSendConfirmModal")?.addEventListener("click", closeConfirmModal);
-  $("#cancelSendConfirmModal")?.addEventListener("click", closeConfirmModal);
-  $("#sendConfirmModalBackdrop")?.addEventListener("click", closeConfirmModal);
-
-  $("#btnSendBrevoNow")?.addEventListener("click", () => {
-    const recipients = getCleanRecipients();
-    if (!recipients.length) {
-      toast("Please enter at least one recipient email address in the 'Send To' section.");
-      $("#emRecipients")?.focus();
-      return;
-    }
-    const subject = $("#emSubject")?.value.trim();
-    if (!subject) {
-      toast("Please enter a Subject Line for your email campaign.");
-      $("#emSubject")?.focus();
-      return;
-    }
-    const body = $("#emBody")?.value.trim();
-    if (!body) {
-      toast("Please write your email body before sending.");
-      $("#emBody")?.focus();
-      return;
-    }
-
-    if (!brevoConfigured && !sessionStorage.getItem(BREVO_KEY_SESSION)) {
-      toast("Please link your Brevo API Key under '⚙️ Configure Brevo Key' first.");
-      $("#brevoConfigDrawer")?.classList.remove("hidden");
-      $("#cfgBrevoKey")?.focus();
-      return;
-    }
-
-    // Populate confirm modal details
-    if ($("#confirmModalSubject")) $("#confirmModalSubject").textContent = subject;
-    if ($("#confirmModalSender")) {
-      $("#confirmModalSender").textContent = `Providers Real Estate <${brevoSenderEmail}>`;
-    }
-    if ($("#confirmModalCount")) {
-      $("#confirmModalCount").textContent = `${recipients.length} client${recipients.length === 1 ? "" : "s"}`;
-    }
-    if ($("#confirmModalRecipientsList")) {
-      $("#confirmModalRecipientsList").innerHTML = recipients
-        .map((e) => `<span class="confirm-email-chip">${esc(e)}</span>`)
-        .join("");
-    }
-    if ($("#confirmSendMsg")) $("#confirmSendMsg").textContent = "";
-
-    confirmModal?.classList.add("open");
-    confirmModal?.setAttribute("aria-hidden", "false");
-  });
-
-  $("#btnExecuteSendBrevo")?.addEventListener("click", async () => {
-    const btn = $("#btnExecuteSendBrevo");
-    const msg = $("#confirmSendMsg");
-    const statusMsg = $("#sendStatusMsg");
-    const recipients = getCleanRecipients();
-
-    btn.disabled = true;
-    btn.textContent = "🚀 Dispatching via Brevo…";
-    if (msg) msg.textContent = "";
-
-    try {
-      const res = await api("/api/admin/brevo/send", {
-        method: "POST",
-        body: JSON.stringify({
-          recipients,
-          subject: $("#emSubject").value,
-          htmlContent: compileFullBrevoHTML(),
-          campaignTitle: $("#emTitle").value || $("#emSubject").value,
-        }),
-      });
-
-      if (res.ok) {
-        closeConfirmModal();
-        toast(res.message || "Email campaign dispatched successfully via Brevo!");
-        if (statusMsg) {
-          statusMsg.textContent = res.message;
-          statusMsg.style.color = "#1f7a45";
-        }
-        await refreshAllData();
-      } else {
-        if (msg) {
-          msg.textContent = "Error: " + (res.error || "Failed to dispatch emails.");
-          msg.style.color = "#b4232a";
-        }
-      }
-    } catch {
-      if (msg) {
-        msg.textContent = "Network error communicating with Brevo.";
-        msg.style.color = "#b4232a";
-      }
-    }
-
-    btn.disabled = false;
-    btn.textContent = "🚀 Yes, Send Now via Brevo";
   });
 
   // Brevo Test Send Modal
@@ -1826,15 +1592,6 @@ function setupEmailMarketing() {
     btn.disabled = false;
     btn.textContent = "Send Test Now";
   });
-}
-
-function updateCrmLeadsEmailCount() {
-  const el = $("#crmLeadsEmailCount");
-  if (!el) return;
-  const count = leads.filter(
-    (l) => l.email && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(l.email.trim())
-  ).length;
-  el.textContent = count;
 }
 
 /* Quick test recipients (saved per browser) */
@@ -1923,16 +1680,47 @@ function compileFullBrevoHTML() {
   const rawBody = $("#emBody")?.value || "Dear Client,\n\nWe are pleased to present our curated real estate portfolio.";
   const featuredImage = $("#aiImage")?.value || "";
 
-  // Format body paragraphs
-  const bodyParagraphs = rawBody
+  const sans = "'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif";
+  const serif = "Georgia, 'Playfair Display', 'Times New Roman', serif";
+
+  /* One body block -> HTML. Bullet paragraphs (lines starting with
+     "<bull>") become a clean gold-diamond list - no box, no border,
+     just air. The sign-off gets the serif signature treatment. */
+  const renderBodyBlock = (block, idx, total) => {
+    const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return "";
+    const allBullets = lines.every((l) => /^•/.test(l));
+
+    if (allBullets) {
+      const rows = lines
+        .map((l) => {
+          const text = esc(l.replace(/^•\s*/, ""));
+          return `<tr><td valign="top" style="width: 22px; padding: 0 0 14px 0;"><span style="color: #c5a059; font-size: 14px; line-height: 1.75;">&#9670;</span></td><td valign="top" style="padding: 0 0 14px 0; font-size: 16px; line-height: 1.75; color: #22314f; font-family: ${sans};">${text}</td></tr>`;
+        })
+        .join("");
+      return `<table border="0" cellpadding="0" cellspacing="0" style="width: 100%; margin: 2px 0 24px 0;">${rows}</table>`;
+    }
+
+    const isSignOff = /warm regards|best regards|kind regards/i.test(lines[0]);
+    if (isSignOff) {
+      const [closing, ...rest] = lines;
+      return `<p style="margin: 30px 0 0 0; font-size: 16px; line-height: 1.7; color: #22314f; font-family: ${sans};">${esc(closing)}</p>
+        <div style="margin-top: 10px; font-family: ${serif}; font-size: 19px; font-weight: bold; color: #0b1830; letter-spacing: 0.5px;">${esc(rest[0] || "Vipul Agnihotri")}</div>
+        <div style="margin-top: 3px; font-size: 12.5px; line-height: 1.65; color: #6b7891; font-family: ${sans};">${rest
+          .slice(1)
+          .map(esc)
+          .join("<br/>")}</div>`;
+    }
+
+    const isIntro = idx === 0;
+    return `<p style="margin: 0 0 20px 0; font-size: ${isIntro ? "17.5px" : "16px"}; line-height: 1.85; color: ${isIntro ? "#182642" : "#22314f"}; font-family: ${sans};">${lines
+        .map(esc)
+        .join("<br/>")}</p>`;
+  };
+
+  const bodyBlocks = rawBody
     .split(/\n\s*\n/)
-    .map((p) => {
-      const lines = p
-        .split("\n")
-        .map((l) => esc(l))
-        .join("<br/>");
-      return `<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.75; color: #22314f; font-family: 'Jost', 'Segoe UI', Helvetica, Arial, sans-serif;">${lines}</p>`;
-    })
+    .map((b, i, arr) => renderBodyBlock(b, i, arr.length))
     .join("");
 
   // Optional featured picture — only if it is a fully-qualified URL (email-safe)
@@ -1941,8 +1729,8 @@ function compileFullBrevoHTML() {
       ? `
           <!-- FEATURED PICTURE -->
           <tr>
-            <td style="padding: 0 32px 8px 32px; background-color: #ffffff;">
-              <img src="${esc(featuredImage)}" alt="Featured property" width="100%" style="display: block; width: 100%; max-width: 536px; height: auto; border-radius: 4px; border: 1px solid #e3e8f0;" />
+            <td style="padding: 0 40px 26px 40px; background-color: #ffffff;">
+              <img src="${esc(featuredImage)}" alt="Featured property" width="100%" style="display: block; width: 100%; max-width: 520px; height: auto; border-radius: 8px;" />
             </td>
           </tr>`
       : "";
@@ -1954,7 +1742,7 @@ function compileFullBrevoHTML() {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${esc(subject)}</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #eef1f6; font-family: 'Jost', 'Segoe UI', Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+<body style="margin: 0; padding: 0; background-color: #eef1f6; font-family: ${sans}; -webkit-font-smoothing: antialiased;">
   <!-- Preheader text for inboxes -->
   <div style="display: none; font-size: 1px; color: #eef1f6; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
     ${esc(preheader)}
@@ -1962,68 +1750,43 @@ function compileFullBrevoHTML() {
 
   <table width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#eef1f6">
     <tr>
-      <td align="center" style="padding: 30px 15px;">
-        <table width="100%" max-width="600" border="0" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width: 600px; width: 100%; border-radius: 6px; overflow: hidden; box-shadow: 0 4px 24px rgba(11,24,48,0.08);">
+      <td align="center" style="padding: 36px 15px;">
+        <table width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width: 600px; width: 100%; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 28px rgba(11,24,48,0.10);">
 
-          <!-- BRAND HEADER -->
+          <!-- BRAND HEADER — compact, the brand appears exactly once -->
           <tr>
-            <td bgcolor="#0b1830" align="center" style="padding: 30px 24px 26px 24px; border-bottom: 2px solid #c5a059;">
-              <table border="0" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td align="center">
-                    <div style="font-family: Georgia, 'Playfair Display', serif; font-size: 25px; font-weight: bold; letter-spacing: 3px; color: #ffffff; text-transform: uppercase;">
-                      PROVIDERS
-                    </div>
-                    <div style="font-family: 'Jost', 'Segoe UI', Arial, sans-serif; font-size: 9px; letter-spacing: 5px; color: #c5a059; text-transform: uppercase; margin-top: 5px;">
-                      REAL ESTATE PVT. LTD.
-                    </div>
-                    <div style="font-family: 'Jost', 'Segoe UI', Arial, sans-serif; font-size: 9px; letter-spacing: 2px; color: #8e9db5; margin-top: 10px;">
-                      Trust &nbsp;&middot;&nbsp; Value &nbsp;&middot;&nbsp; Tomorrow
-                    </div>
-                  </td>
-                </tr>
-              </table>
+            <td bgcolor="#0b1830" align="center" style="padding: 26px 24px 22px 24px; border-bottom: 2px solid #c5a059;">
+              <div style="font-family: ${serif}; font-size: 24px; font-weight: bold; letter-spacing: 6px; color: #ffffff;">
+                PROVIDERS
+              </div>
+              <div style="font-family: ${sans}; font-size: 9.5px; letter-spacing: 4.5px; color: #c5a059; text-transform: uppercase; margin-top: 5px;">
+                Real Estate Pvt. Ltd.
+              </div>
             </td>
           </tr>
 ${imageBlock}
-          <!-- MAIN BODY -->
+          <!-- MAIN BODY — one airy column, nothing boxed -->
           <tr>
-            <td style="padding: 34px 32px 26px 32px; background-color: #ffffff;">
-              ${bodyParagraphs}
+            <td style="padding: 38px 40px 30px 40px; background-color: #ffffff;">
+              ${bodyBlocks}
             </td>
           </tr>
 
-          <!-- MOTTO DIVIDER -->
+          <!-- SLIM FOOTER — motto once, one contact line, one legal line -->
           <tr>
-            <td align="center" style="background-color: #ffffff; padding: 0 32px 30px 32px;">
-              <div style="border-top: 1px solid #e3e8f0; padding-top: 16px; font-family: 'Jost', 'Segoe UI', Arial, sans-serif; font-size: 11px; letter-spacing: 3px; color: #8e9db5; text-transform: uppercase;">
+            <td align="center" bgcolor="#faf8f3" style="padding: 24px 32px 22px 32px; border-top: 1px solid #e6ddc8;">
+              <div style="font-family: ${serif}; font-style: italic; font-size: 13.5px; letter-spacing: 1px; color: #b08d45;">
                 Invest today. Live tomorrow.
               </div>
-            </td>
-          </tr>
-
-          <!-- STANDARDIZED FIXED BRAND FOOTER -->
-          <tr>
-            <td bgcolor="#0b1830" style="padding: 32px 26px; border-top: 3px solid #c5a059; color: #ffffff; text-align: center;">
-
-              <div style="font-family: Georgia, 'Playfair Display', serif; font-size: 20px; font-weight: bold; letter-spacing: 1.5px; color: #ffffff; margin-bottom: 4px;">
-                PROVIDERS REAL ESTATE
+              <div style="font-family: ${sans}; font-size: 12.5px; line-height: 1.9; color: #22314f; margin-top: 9px;">
+                <a href="tel:+919810333886" style="color: #22314f; text-decoration: none;">+91 98103 33886</a>
+                <span style="color: #c5a059;">&nbsp;&middot;&nbsp;</span>
+                <a href="mailto:vipulproviders@gmail.com" style="color: #22314f; text-decoration: none;">vipulproviders@gmail.com</a>
+                <span style="color: #c5a059;">&nbsp;&middot;&nbsp;</span>
+                <a href="https://instagram.com/providersrealestate" style="color: #22314f; text-decoration: none;">Instagram</a>
               </div>
-              <div style="font-family: 'Jost', 'Segoe UI', Arial, sans-serif; font-size: 10px; letter-spacing: 3px; color: #c5a059; text-transform: uppercase; margin-bottom: 16px;">
-                Boutique Real Estate Advisory &middot; South Delhi &amp; Gurugram
-              </div>
-
-              <div style="font-family: 'Jost', 'Segoe UI', Arial, sans-serif; font-size: 13px; line-height: 1.8; color: #d0d7e2; max-width: 480px; margin: 0 auto 18px auto;">
-                Curated Luxury Residences &bull; Prime Retail &bull; Strategic Investments<br/>
-                Direct Advisory: <strong>Vipul Agnihotri</strong> &bull; Call / WhatsApp: <a href="tel:+919810333886" style="color: #ffffff; text-decoration: underline;">+91 98103 33886</a><br/>
-                Email: <a href="mailto:vipulproviders@gmail.com" style="color: #ffffff; text-decoration: underline;">vipulproviders@gmail.com</a> &bull; Instagram: <a href="https://instagram.com/providersrealestate" style="color: #ffffff; text-decoration: underline;">@providersrealestate</a>
-              </div>
-
-              <!-- Brevo Compliance & Unsubscribe links -->
-              <div style="border-top: 1px solid rgba(255,255,255,0.15); padding-top: 14px; font-family: 'Jost', 'Segoe UI', Arial, sans-serif; font-size: 11px; color: #8e9db5; line-height: 1.6;">
-                &copy; Providers Real Estate Pvt. Ltd. All rights reserved.<br/>
-                You are receiving this private briefing because of your registered interest.<br/>
-                <a href="{{ unsubscribe }}" style="color: #c5a059; text-decoration: underline;">Unsubscribe</a> &bull; <a href="{{ mirror }}" style="color: #c5a059; text-decoration: underline;">View in browser</a>
+              <div style="font-family: ${sans}; font-size: 10.5px; color: #9aa6ba; margin-top: 10px; line-height: 1.6;">
+                &copy; 2026 Providers Real Estate Pvt. Ltd. &nbsp;&middot;&nbsp; South Delhi &amp; Gurugram &nbsp;&middot;&nbsp; <a href="{{ unsubscribe }}" style="color: #9aa6ba; text-decoration: underline;">Unsubscribe</a>
               </div>
             </td>
           </tr>
@@ -2373,8 +2136,13 @@ function onAdListingChange() {
 async function onAdPhotoUpload(e) {
   const file = e.target.files?.[0];
   if (!file) return;
+  const [ok] = splitHeic([file]);
+  if (!ok) {
+    e.target.value = "";
+    return;
+  }
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", ok);
   asMsg("Uploading photo…", true);
   try {
     const res = await api("/api/admin/upload", { method: "POST", body: fd });
@@ -2407,6 +2175,9 @@ function loadAdImage(url) {
   if (!url) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
+    // Required so photos stored in Supabase Storage can be drawn onto the
+    // canvas and still be exported as PNG (no tainted canvas).
+    img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = url;
