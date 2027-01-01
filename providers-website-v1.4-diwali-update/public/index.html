@@ -623,6 +623,23 @@
     <!-- Crackers bursting on screen -->
     <canvas id="fireworksCanvas" aria-hidden="true"></canvas>
 
+    <!-- New Year star lane — twinkling gold + silver stars along the bottom
+         edge the whole time you scroll (the New Year twin of the diya strip
+         above; only shows inside the New Year window). -->
+    <div class="ny-strip" aria-hidden="true">
+      <span class="ny-star">✦</span>
+      <span class="ny-star">✧</span>
+      <span class="ny-star">✦</span>
+      <span class="ny-star">✧</span>
+      <span class="ny-star">✦</span>
+      <span class="ny-star">✧</span>
+      <span class="ny-star">✦</span>
+      <span class="ny-star">✧</span>
+      <span class="ny-star">✦</span>
+      <span class="ny-star">✧</span>
+      <span class="ny-star">✦</span>
+    </div>
+
     <!-- Diwali wish card — opens as a popup as soon as the site loads;
          click anywhere outside the card (or press Esc) to close it. -->
     <div class="diwali-pop" id="diwaliPop" aria-hidden="true">
@@ -643,6 +660,32 @@
         <p class="diwali-sign serif">— The Agnihotri Family<br /><span>Providers Real Estate Pvt. Ltd.</span></p>
         <div class="diwali-cta">
           <a class="btn-solid" href="#contact" id="diwaliCta">This Diwali, gift your family an address</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Year wish card — the New-Year twin of the Diwali popup above.
+         Shows only inside the New Year window (main.js): a live countdown
+         to midnight IST that flips into a welcome toast with a cracker
+         finale the moment the year turns. -->
+    <div class="diwali-pop ny-pop" id="nyPop" aria-hidden="true">
+      <div class="diwali-pop-backdrop" id="nyPopBackdrop"></div>
+      <div class="diwali-card diwali-pop-card" role="dialog" aria-modal="true" aria-label="New Year greeting">
+        <button class="diwali-pop-close" id="nyPopClose" aria-label="Close the New Year greeting">&times;</button>
+        <div class="ny-sparkle-row" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span></div>
+        <p class="eyebrow gold" id="nyEyebrow">New Year Greetings</p>
+        <h2 class="serif ny-h2">Happy New Year<span class="ny-year ny-year-big">2027</span></h2>
+        <div class="cd-row" id="nyCountdown" aria-live="polite"></div>
+        <p class="diwali-msg">
+          May the year ahead bring health, prosperity and new keys to your
+          family. Whether this is the year you buy, sell or simply watch the
+          market — our promise stays the same: every paper checked, every
+          price honest, never a rush. A wonderful year ahead, from our home
+          to yours.
+        </p>
+        <p class="diwali-sign serif">— The Agnihotri Family<br /><span>Providers Real Estate Pvt. Ltd.</span></p>
+        <div class="diwali-cta">
+          <a class="btn-solid" href="#contact" id="nyCta">Make <span class="ny-year">2027</span> the year of your new address</a>
         </div>
       </div>
     </div>
